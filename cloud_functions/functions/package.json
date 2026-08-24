@@ -1,0 +1,13 @@
+{
+  "name": "childvaccine-tracker-functions",
+  "description": "Optional Cloud Functions companion - broadcast push + scheduled 7-day reminders. See FIREBASE_SETUP_GUIDE.md before deploying.",
+  "engines": {
+    "node": "20"
+  },
+  "main": "index.js",
+  "dependencies": {
+    "firebase-admin": "^12.6.0",
+    "firebase-functions": "^6.0.1"
+  },
+  "private": true
+}

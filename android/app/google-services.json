@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "583924122800",
+    "project_id": "childvaccine-tracker",
+    "storage_bucket": "childvaccine-tracker.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:583924122800:android:c5ec24d626a8453c5fa775",
+        "android_client_info": {
+          "package_name": "com.example.childvaccine_project"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDNGa6QcwwwCSUBjvCyIY2CZS2MD_XgpwE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

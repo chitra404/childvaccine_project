@@ -1,0 +1,146 @@
+// ============================================================================
+// FILE: firestore.rules
+// PURPOSE: Role-based access control for the Child Vaccination Tracker.
+//          Deploy this in Firebase Console > Firestore Database > Rules
+//          (or via `firebase deploy --only firestore:rules` if using the
+//          Firebase CLI). See FIREBASE_SETUP_GUIDE.md for full setup steps.
+//
+// DATA MODEL:
+//   users/{uid}                        -> {role: parent|healthOfficer|admin, healthPostId?, isActive, ...}
+//   healthPosts/{postId}               -> {name, nameEn, address, lat, lng, createdBy, ...}
+//   healthPosts/{postId}/inventory/{doseNumber} -> {vaccineName, stock, updatedBy}
+//   children/{childId}                 -> {parentId, healthPostId, ...}
+//   children/{childId}/doses/{doseId}  -> {scheduledDate, takenDate, skipReason, ...}
+// ============================================================================
+
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- Helper functions ----------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function myProfile() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function myRole() {
+      return isSignedIn() ? myProfile().role : null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && myRole() == 'admin';
+    }
+
+    function isHealthOfficer() {
+      return isSignedIn() && myRole() == 'healthOfficer';
+    }
+
+    function isParent() {
+      return isSignedIn() && myRole() == 'parent';
+    }
+
+    function myHealthPostId() {
+      return myProfile().healthPostId;
+    }
+
+    // ---------- users ----------
+    // - A user can always read their OWN profile (needed right after login
+    //   to discover their role before any other rule can evaluate).
+    // - Admins can read/write any profile (create officer/admin accounts,
+    //   toggle isActive).
+    // - Health officers can also READ any profile - required for Bug 2's
+    //   "auto-link parent by email/phone" lookup (staff_add_child_screen /
+    //   AuthService.findParentByEmailOrPhone runs a query across the whole
+    //   users collection, not just their own doc).
+    // - Parents can create their OWN profile document during self-registration.
+    match /users/{uid} {
+      allow read: if isSignedIn() && (request.auth.uid == uid || isAdmin() || isHealthOfficer());
+      allow create: if isSignedIn() && request.auth.uid == uid && request.resource.data.role == 'parent';
+      allow create: if isAdmin();
+      // Bug 2: also let a staff/admin flow create the NEW parent account
+      // itself (createOrLinkParentForChild uses a secondary Firebase Auth
+      // app, but is still driven by a signed-in officer/admin, so the doc
+      // write needs to come from that officer/admin's permission, not the
+      // brand-new parent's - the new user isn't signed in yet at write time).
+      allow create: if isHealthOfficer();
+      allow update: if isAdmin() || (isSignedIn() && request.auth.uid == uid);
+      allow delete: if isAdmin();
+    }
+
+    // ---------- healthPosts ----------
+    // - Everyone signed in can READ health posts (parents need this for the
+    //   Map screen; officers need their own post's details).
+    // - Only Admins can create/update/delete health posts.
+    match /healthPosts/{postId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+
+      // ---------- healthPosts/{postId}/inventory ----------
+      // - Everyone signed in can READ stock (Map screen filter).
+      // - Only the ASSIGNED Health Officer for this post (or an Admin) can
+      //   update stock counts.
+      match /inventory/{doseId} {
+        allow read: if isSignedIn();
+        allow write: if isAdmin() || (isHealthOfficer() && myHealthPostId() == postId);
+      }
+    }
+
+    // ---------- children ----------
+    // - A parent can read/write only children where parentId == their uid.
+    // - A health officer can read/write only children assigned to their own
+    //   healthPostId (needed to mark doses taken/skipped).
+    // - Admins can read everything (for Reports).
+    match /children/{childId} {
+      allow read: if isAdmin()
+        || (isParent() && resource.data.parentId == request.auth.uid)
+        || (isHealthOfficer() && resource.data.healthPostId == myHealthPostId());
+
+      // Bug fix: this used to be parent-only, which would have silently
+      // blocked EVERY staff/officer "add child" registration (the whole
+      // walk-in registration flow) - request.resource.data.parentId there
+      // is the AUTO-LINKED PARENT's uid, not the signed-in officer/admin's
+      // own uid, so it could never have matched the old parent-only check.
+      allow create: if (isParent() && request.resource.data.parentId == request.auth.uid)
+        || isAdmin()
+        || (isHealthOfficer() && request.resource.data.healthPostId == myHealthPostId());
+
+      allow update: if isAdmin()
+        || (isParent() && resource.data.parentId == request.auth.uid)
+        || (isHealthOfficer() && resource.data.healthPostId == myHealthPostId());
+
+      allow delete: if isAdmin() || (isParent() && resource.data.parentId == request.auth.uid);
+
+      // ---------- children/{childId}/doses ----------
+      match /doses/{doseId} {
+        allow read: if isAdmin()
+          || (isParent() && get(/databases/$(database)/documents/children/$(childId)).data.parentId == request.auth.uid)
+          || (isHealthOfficer() && get(/databases/$(database)/documents/children/$(childId)).data.healthPostId == myHealthPostId());
+
+        // Parents can mark their own child's dose taken (self-report).
+        // Health officers can mark/verify/skip doses for their post's children.
+        allow write: if isAdmin()
+          || (isParent() && get(/databases/$(database)/documents/children/$(childId)).data.parentId == request.auth.uid)
+          || (isHealthOfficer() && get(/databases/$(database)/documents/children/$(childId)).data.healthPostId == myHealthPostId());
+      }
+    }
+
+    // ---------- broadcasts ----------
+    // Bug fix: this collection had NO rule at all before, which means
+    // Firestore's default-deny would have silently blocked every single
+    // broadcast (including the "आज ड्यु सूचना" / remind-due-today write)
+    // once test mode expired, even though the in-app UI looked like it
+    // worked during the 30-day test-mode window.
+    // - Every signed-in user can read broadcasts (parents need this for
+    //   their Notifications tab; admin/officer for their own sent history).
+    // - Only admin/health officer can create one.
+    match /broadcasts/{broadcastId} {
+      allow read: if isSignedIn();
+      allow create: if isAdmin() || isHealthOfficer();
+      allow update, delete: if isAdmin();
+    }
+  }
+}

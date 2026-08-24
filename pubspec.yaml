@@ -1,0 +1,64 @@
+name: childvaccine_project
+description: "Automated Child Vaccination Tracker System - Frontend (UI) Build"
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.3.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # ---- UI / Icons ----
+  cupertino_icons: ^1.0.6        # default iOS-style icon set (placeholder, not core to design)
+  google_fonts: ^6.2.1           # used to load Mukta/Noto Sans Devanagari for Nepali text + Poppins for English/numbers
+
+  # ---- State management (simple, beginner friendly for defense) ----
+  provider: ^6.1.2               # lightweight state management to hold "logged in user", "children list" etc in memory
+
+  # ---- Map screen ----
+  flutter_map: ^7.0.2            # OpenStreetMap-based map widget (Leaflet-style) - no API key/billing needed
+  latlong2: ^0.9.1                # LatLng type used by flutter_map
+  url_launcher: ^6.3.0            # opens external Google Maps app for turn-by-turn navigation
+  geolocator: ^12.0.0            # to get user's current location (asks permission, returns lat/lng)
+
+  # ---- Offline/Local Storage ----
+  hive: ^2.2.3                  # local NoSQL database for offline cache - survives app close
+  hive_flutter: ^1.1.0          # Flutter integration for Hive (easier setup than raw Hive)
+  path_provider: ^2.1.0         # used by Hive to find the device's app documents folder
+
+  # ---- Firebase (real backend - data is now stored in Cloud Firestore) ----
+  firebase_core: ^3.6.0          # required bootstrap package, must be initialized before any other Firebase service
+  firebase_auth: ^5.3.1          # handles Register/Login for all 3 roles using REAL email addresses (needed for password-reset emails)
+  cloud_firestore: ^5.4.4        # the actual database - this is where children/doses documents are written and read
+  firebase_messaging: ^15.1.3    # real push notifications (FCM) - works even when the app is closed
+  intl: ^0.20.2
+
+  # ---- DEMO-ONLY: call FCM directly from the app (no Cloud Functions/Blaze needed) ----
+  # See lib/core/services/direct_fcm_service.dart for the security warning.
+  googleapis_auth: ^1.6.0
+  http: ^1.2.2
+  flutter_local_notifications: ^18.0.1   # shows a REAL system notification popup even while the app is open (Android doesn't do this automatically for foreground FCM messages)
+
+  # ---- Bulk digitization (CSV/Excel import of a health post's paper register) ----
+  file_picker: ^8.1.2            # lets officer/admin pick a .csv/.xlsx file from their phone/laptop storage
+  csv: ^6.0.0                    # parses .csv files into rows
+  excel: ^4.0.6                  # parses .xlsx files into rows (pure Dart, no native deps)
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true
+
+  # Local assets (images used inside the app - logo, illustrations, icons)
+  assets:
+    - assets/images/
+    - assets/icons/
+    - assets/service_account.json
+
+  # Custom fonts are loaded via google_fonts package at runtime instead of
+  # bundling font files, so no fonts: section is required here.
